@@ -1,0 +1,104 @@
+generator client {
+  provider = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+}
+
+enum OrderStatus {
+  ACCEPTED
+  DIAGNOSTIC
+  WAITING_PARTS
+  IN_PROGRESS
+  READY
+  ISSUED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  passwordHash String
+  role         Role     @default(ADMIN)
+  createdAt    DateTime @default(now())
+}
+
+model Client {
+  id        String   @id @default(uuid())
+  name      String?
+  phone     String   @unique
+  passwordHash String?
+  createdAt DateTime @default(now())
+  orders    Order[]
+
+  @@index([phone])
+  @@index([createdAt])
+}
+
+model Order {
+  id            String          @id @default(uuid())
+  clientId      String
+  status        OrderStatus     @default(ACCEPTED)
+  description   String
+  toolName      String
+  price         Decimal?        @db.Decimal(12, 2)
+  readyDate     DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  client        Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  statusHistory StatusHistory[]
+  usedParts     UsedPart[]
+
+  @@index([createdAt])
+  @@index([status])
+  @@index([clientId])
+}
+
+model StatusHistory {
+  id        String      @id @default(uuid())
+  orderId   String
+  status    OrderStatus
+  note      String?
+  changedBy String
+  createdAt DateTime    @default(now())
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([createdAt])
+}
+
+model SparePart {
+  id            String     @id @default(uuid())
+  name          String
+  sku           String     @unique
+  quantity      Int
+  minQuantity   Int
+  purchasePrice Decimal    @db.Decimal(12, 2)
+  sellPrice     Decimal    @db.Decimal(12, 2)
+  supplier      String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  usedIn        UsedPart[]
+
+  @@index([sku])
+  @@index([createdAt])
+}
+
+model UsedPart {
+  id            String   @id @default(uuid())
+  orderId       String
+  partId        String
+  quantity      Int
+  priceAtMoment Decimal  @db.Decimal(12, 2)
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  part          SparePart @relation(fields: [partId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([partId])
+}
